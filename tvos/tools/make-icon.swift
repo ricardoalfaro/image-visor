@@ -1,4 +1,4 @@
-// Generates the tvOS app icon (camera on yellow) as a layered image stack.
+// Generates the tvOS app icon (frosted photo cards over a blue/magenta glow) as a layered image stack.
 // Run from the repository root:  swift tvos/tools/make-icon.swift
 import CoreGraphics
 import Foundation
@@ -22,38 +22,62 @@ func gradient(_ stops: [(CGFloat, UInt32)]) -> CGGradient {
     CGGradient(colorsSpace: rgb, colors: stops.map { color($0.1) } as CFArray, locations: stops.map { $0.0 })!
 }
 
-// Everything is drawn in a 1280x768 design space and scaled to the requested size.
+// Everything is drawn in a 1280x768 design space (origin bottom-left) and scaled to the requested size.
 enum Layer { case back, middle, front }
+
+func radial(_ ctx: CGContext, _ hex: UInt32, _ alpha: CGFloat, at center: CGPoint, radius: CGFloat) {
+    let g = CGGradient(colorsSpace: rgb, colors: [color(hex, alpha), color(hex, 0)] as CFArray, locations: [0, 1])!
+    ctx.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
+}
 
 func draw(_ layer: Layer, in ctx: CGContext) {
     let cx: CGFloat = 640, cy: CGFloat = 384
-    let cream = color(0xFFF8EC)
-    let stroke: CGFloat = 36
+    let card = CGRect(x: cx - 290, y: cy - 200, width: 580, height: 400)
     switch layer {
     case .back:
-        // Flat yellow with the same soft vertical shade as the reference icon.
-        ctx.drawLinearGradient(gradient([(0, 0xFFB800), (1, 0xFFD02B)]), start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: 768), options: [])
+        // Deep navy with the blue, magenta and cyan glows of the app background.
+        ctx.drawLinearGradient(gradient([(0, 0x0A0722), (1, 0x120A3A)]), start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: 768), options: [])
+        radial(ctx, 0x3F68FF, 0.95, at: CGPoint(x: 360, y: 520), radius: 560)
+        radial(ctx, 0xBA36FF, 0.9, at: CGPoint(x: 960, y: 260), radius: 560)
+        radial(ctx, 0x29C8FF, 0.6, at: CGPoint(x: 620, y: 40), radius: 380)
     case .middle:
-        // Camera body drawn as a thick outline, plus the viewfinder hump and shutter button.
-        let body = CGRect(x: cx - 310, y: cy - 195, width: 620, height: 350)
-        ctx.setStrokeColor(cream); ctx.setLineWidth(stroke); ctx.setLineJoin(.round)
-        ctx.addPath(roundedRect(body.insetBy(dx: stroke / 2, dy: stroke / 2), 56)); ctx.strokePath()
-        ctx.setFillColor(cream)
-        ctx.addPath(roundedRect(CGRect(x: cx - 150, y: body.maxY - 8, width: 300, height: 84), 30)); ctx.fillPath()
-        ctx.addPath(roundedRect(CGRect(x: cx + 190, y: body.maxY - 8, width: 84, height: 50), 18)); ctx.fillPath()
-    case .front:
-        // Lens: outlined ring with a translucent glass disc and a highlight.
-        let center = CGPoint(x: cx, y: cy - 20)
-        func circle(_ r: CGFloat) -> CGRect { CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r) }
-        ctx.setStrokeColor(cream); ctx.setLineWidth(stroke)
-        ctx.strokeEllipse(in: circle(112))
-        ctx.saveGState(); ctx.addEllipse(in: circle(80)); ctx.clip()
-        ctx.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [color(0xFFF8EC, 0.85), color(0xFFF8EC, 0.15)] as CFArray, locations: [0, 1])!,
-                               start: CGPoint(x: center.x, y: center.y + 80), end: CGPoint(x: center.x, y: center.y - 80), options: [])
+        // Two frosted photo cards: one tilted behind, one square on top.
+        func glassCard(_ rect: CGRect, fill: (CGFloat, CGFloat), rim: CGFloat) {
+            let path = roundedRect(rect, 64)
+            ctx.saveGState(); ctx.addPath(path); ctx.clip()
+            ctx.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [color(0xFFFFFF, fill.0), color(0xFFFFFF, fill.1)] as CFArray, locations: [0, 1])!,
+                                   start: CGPoint(x: rect.minX, y: rect.maxY), end: CGPoint(x: rect.maxX, y: rect.minY), options: [])
+            ctx.restoreGState()
+            ctx.setStrokeColor(color(0xFFFFFF, rim)); ctx.setLineWidth(5)
+            ctx.addPath(roundedRect(rect.insetBy(dx: 2.5, dy: 2.5), 62)); ctx.strokePath()
+        }
+        ctx.saveGState()
+        ctx.translateBy(x: cx + 40, y: cy + 30); ctx.rotate(by: 0.14); ctx.translateBy(x: -(cx + 40), y: -(cy + 30))
+        glassCard(card.offsetBy(dx: 40, dy: 30), fill: (0.2, 0.05), rim: 0.35)
         ctx.restoreGState()
-        ctx.setFillColor(color(0xFFB800, 0.55)); ctx.fillEllipse(in: CGRect(x: center.x + 16, y: center.y - 46, width: 22, height: 22))
-        // small flash dot on the body
-        ctx.setFillColor(cream); ctx.fillEllipse(in: CGRect(x: cx + 218, y: cy + 78, width: 34, height: 34))
+        // Cut the back card out under the front one so its rim doesn't show through the glass.
+        ctx.saveGState(); ctx.setBlendMode(.clear); ctx.addPath(roundedRect(card, 64)); ctx.fillPath(); ctx.restoreGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -18), blur: 50, color: color(0x060320, 0.55))
+        glassCard(card, fill: (0.38, 0.1), rim: 0.7)
+        ctx.setShadow(offset: .zero, blur: 0, color: nil)
+    case .front:
+        // Photo glyph on the card: a glowing sun and two mountains.
+        let inner = card.insetBy(dx: 70, dy: 60)
+        let sun = CGPoint(x: inner.maxX - 90, y: inner.maxY - 70)
+        radial(ctx, 0xFFFFFF, 0.55, at: sun, radius: 110)
+        ctx.setFillColor(color(0xFFFFFF)); ctx.fillEllipse(in: CGRect(x: sun.x - 42, y: sun.y - 42, width: 84, height: 84))
+        let base = inner.minY + 10
+        let mountains = CGMutablePath()
+        mountains.move(to: CGPoint(x: inner.minX, y: base))
+        mountains.addLine(to: CGPoint(x: inner.minX + 150, y: inner.minY + 190))
+        mountains.addLine(to: CGPoint(x: inner.minX + 230, y: inner.minY + 110))
+        mountains.addLine(to: CGPoint(x: inner.minX + 300, y: inner.minY + 170))
+        mountains.addLine(to: CGPoint(x: inner.maxX, y: base))
+        mountains.closeSubpath()
+        ctx.saveGState(); ctx.addPath(mountains); ctx.clip()
+        ctx.drawLinearGradient(CGGradient(colorsSpace: rgb, colors: [color(0xFFFFFF), color(0xDCD4FF, 0.85)] as CFArray, locations: [0, 1])!,
+                               start: CGPoint(x: 0, y: inner.minY + 190), end: CGPoint(x: 0, y: base), options: [])
+        ctx.restoreGState()
     }
 }
 
@@ -105,7 +129,13 @@ for (name, scaleFactor) in [("logo", 1), ("logo@2x", 2)] {
     let w = 1280 * scaleFactor / 2, h = 768 * scaleFactor / 2
     let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: CGFloat(w) / 1280, y: CGFloat(h) / 768)
-    for layer in [Layer.back, .middle, .front] { draw(layer, in: ctx) }
+    // Each layer is flattened on its own first, as tvOS does, so the middle layer's cut-out stays local to it.
+    for layer in [Layer.back, .middle, .front] {
+        let layerCtx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        layerCtx.scaleBy(x: CGFloat(w) / 1280, y: CGFloat(h) / 768)
+        draw(layer, in: layerCtx)
+        ctx.draw(layerCtx.makeImage()!, in: CGRect(x: 0, y: 0, width: 1280, height: 768))
+    }
     let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: "\(logoSet)/\(name).png") as CFURL, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
     guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }

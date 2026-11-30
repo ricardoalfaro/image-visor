@@ -100,19 +100,76 @@ struct RootView: View {
 
 enum PhotoSource { case local }
 
-/// Near-black canvas with a yellow glow top-left and an orange one top-right that drift slowly.
+// MARK: - Glass look
+
+/// Palette shared by the background, the glass panels and the app icon.
+enum Glass {
+    static let base = Color(red: 0.03, green: 0.024, blue: 0.10)
+    static let blue = Color(red: 0.25, green: 0.41, blue: 1.0)
+    static let violet = Color(red: 0.73, green: 0.21, blue: 1.0)
+    static let cyan = Color(red: 0.16, green: 0.78, blue: 1.0)
+}
+
+/// Frosted-glass card: blurred material tinted blue to violet, a hairline rim lit from the top and a soft shadow.
+struct GlassPanel: ViewModifier {
+    var cornerRadius: CGFloat = 40
+    var highlighted = false
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(LinearGradient(colors: [Glass.blue.opacity(0.26), Glass.violet.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .overlay(shape.fill(.white.opacity(highlighted ? 0.2 : 0)))
+                    .shadow(color: Glass.base.opacity(highlighted ? 0.7 : 0.45), radius: highlighted ? 40 : 24, y: highlighted ? 24 : 12)
+            }
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(highlighted ? 0.85 : 0.42), .white.opacity(highlighted ? 0.3 : 0.08)], startPoint: .top, endPoint: .bottom), lineWidth: highlighted ? 2.5 : 1.5))
+    }
+}
+
+extension View {
+    func glassPanel(cornerRadius: CGFloat = 40, highlighted: Bool = false) -> some View {
+        modifier(GlassPanel(cornerRadius: cornerRadius, highlighted: highlighted))
+    }
+}
+
+/// Button drawn as a glass card that brightens and lifts when it has focus.
+struct GlassButtonStyle: ButtonStyle {
+    var cornerRadius: CGFloat = 36
+    func makeBody(configuration: Configuration) -> some View { GlassButton(configuration: configuration, cornerRadius: cornerRadius) }
+
+    private struct GlassButton: View {
+        let configuration: ButtonStyleConfiguration
+        let cornerRadius: CGFloat
+        @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            configuration.label
+                .glassPanel(cornerRadius: cornerRadius, highlighted: focused)
+                .opacity(enabled ? 1 : 0.5)
+                .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.08 : 1)
+                .animation(.spring(response: 0.3, dampingFraction: 0.72), value: focused)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+}
+
+/// Deep navy canvas with blue, magenta and cyan glows that drift slowly, like light behind frosted glass.
 struct AuroraBackground: View {
     @State private var drift = false
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(red: 0.04, green: 0.04, blue: 0.04)
-                Circle().fill(Color(red: 1.0, green: 0.93, blue: 0.0).opacity(0.85))
-                    .frame(width: geo.size.width * 0.5).blur(radius: 170)
-                    .offset(x: -geo.size.width * (drift ? 0.34 : 0.42), y: -geo.size.height * (drift ? 0.34 : 0.28))
-                Circle().fill(Color(red: 1.0, green: 0.45, blue: 0.0).opacity(0.8))
-                    .frame(width: geo.size.width * 0.42).blur(radius: 170)
-                    .offset(x: geo.size.width * (drift ? 0.42 : 0.34), y: -geo.size.height * (drift ? 0.30 : 0.38))
+                Glass.base
+                Circle().fill(Glass.blue.opacity(0.75))
+                    .frame(width: geo.size.width * 0.5).blur(radius: 180)
+                    .offset(x: -geo.size.width * (drift ? 0.2 : 0.28), y: -geo.size.height * (drift ? 0.22 : 0.14))
+                Circle().fill(Glass.violet.opacity(0.7))
+                    .frame(width: geo.size.width * 0.48).blur(radius: 180)
+                    .offset(x: geo.size.width * (drift ? 0.3 : 0.22), y: geo.size.height * (drift ? 0.12 : 0.22))
+                Circle().fill(Glass.cyan.opacity(0.45))
+                    .frame(width: geo.size.width * 0.3).blur(radius: 160)
+                    .offset(x: geo.size.width * (drift ? 0.02 : -0.06), y: geo.size.height * (drift ? 0.42 : 0.36))
             }
             .frame(width: geo.size.width, height: geo.size.height).clipped()
         }
@@ -127,7 +184,9 @@ struct SourceChooser: View {
         VStack(spacing: 60) {
             VStack(spacing: 12) {
                 Image("AppLogo").resizable().scaledToFit().frame(width: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous)).shadow(color: .black.opacity(0.5), radius: 30, y: 12)
+                    .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1.5))
+                    .shadow(color: Glass.base.opacity(0.6), radius: 30, y: 12)
                 Text("Image Viewer Pro").font(.largeTitle).bold()
                 Text("¿Desde dónde quieres ver tus fotos?").font(.title3).foregroundStyle(.secondary)
             }
@@ -138,14 +197,14 @@ struct SourceChooser: View {
                         Text("Fotos locales").font(.title3).bold()
                         Text("Las galerías de tu computador").font(.caption).foregroundStyle(.secondary)
                     }.frame(width: 440, height: 300)
-                }.buttonStyle(.card)
+                }.buttonStyle(GlassButtonStyle())
                 Button {} label: {
                     VStack(spacing: 14) {
                         Image(systemName: "externaldrive.badge.icloud").font(.system(size: 70))
                         Text("Google Drive").font(.title3).bold()
                         Text("Próximamente").font(.caption).foregroundStyle(.secondary)
-                    }.frame(width: 440, height: 300).opacity(0.45)
-                }.buttonStyle(.card).disabled(true)
+                    }.frame(width: 440, height: 300)
+                }.buttonStyle(GlassButtonStyle()).disabled(true)
             }
         }.padding(60)
     }
@@ -199,7 +258,8 @@ struct PairView: View {
                 ForEach(0..<8, id: \.self) { slot in
                     if slot == 4 { Color.clear.frame(width: 26, height: 1) }
                     ZStack {
-                        RoundedRectangle(cornerRadius: 18).fill(.white.opacity(slot < digits.count ? 0.22 : 0.09))
+                        RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(slot < digits.count ? 0.2 : 0.06))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(slot == digits.count ? 0.7 : 0.18), lineWidth: slot == digits.count ? 2 : 1))
                         if slot < digits.count {
                             Text(String(digits[digits.index(digits.startIndex, offsetBy: slot)]))
                                 .font(.system(size: 64, weight: .semibold, design: .rounded))
@@ -216,12 +276,13 @@ struct PairView: View {
                                 Button { press(key) } label: {
                                     Group { if key == "⌫" { Image(systemName: "delete.left") } else { Text(key) } }
                                         .font(.title).frame(width: 130, height: 84)
-                                }
+                                }.buttonStyle(GlassButtonStyle(cornerRadius: 26))
                             }
                         }
                     }
                 }
             }.disabled(busy)
+            .padding(36).glassPanel(cornerRadius: 48)
             // Only speaks up when something is wrong.
             Group {
                 if busy { ProgressView() }
@@ -311,7 +372,8 @@ struct HomeView: View {
 
     /// Icon-only toolbar button; the accessibility label keeps VoiceOver working.
     private func toolButton(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(label, systemImage: symbol).labelStyle(.iconOnly).font(.title3).frame(width: 64, height: 40) }
+        Button(action: action) { Label(label, systemImage: symbol).labelStyle(.iconOnly).font(.title3).frame(width: 84, height: 64) }
+            .buttonStyle(GlassButtonStyle(cornerRadius: 32))
     }
 
     private func flash(_ text: String) {
@@ -360,6 +422,7 @@ struct HomeView: View {
                         toolButton("Cambiar origen", "rectangle.2.swap") { source = nil }
                         toolButton("Desvincular computador", "power") { model.unlink() }
                     }
+                    .padding(.vertical, 8)
                     if folders.isEmpty && collections.isEmpty && model.loaded {
                         Text("No hay galerías disponibles. En el computador, abre carpetas en Image Viewer Pro y pulsa «Vincular TV».").foregroundStyle(.secondary)
                     }
@@ -504,12 +567,12 @@ struct ViewerScreen: View {
             if let zoomBadge {
                 VStack { HStack { Spacer()
                     Label(zoomBadge, systemImage: "plus.magnifyingglass").font(.title3)
-                        .padding(.horizontal, 24).padding(.vertical, 12).background(.ultraThinMaterial, in: Capsule())
+                        .padding(.horizontal, 28).padding(.vertical, 14).glassPanel(cornerRadius: 34)
                 }; Spacer() }.padding(50).transition(.opacity).allowsHitTesting(false)
             }
             if let toast {
                 Label(toast, systemImage: playing ? "play.fill" : "pause.fill").font(.title3)
-                    .padding(.horizontal, 28).padding(.vertical, 16).background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 32).padding(.vertical, 18).glassPanel(cornerRadius: 38)
                     .transition(.opacity).allowsHitTesting(false)
             }
         }
